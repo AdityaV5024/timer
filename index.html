@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi Countdown Timer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #020617;
+      --border: #1e293b;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: linear-gradient(180deg, #020617, #0f172a);
+      color: var(--text);
+      padding: 24px;
+      max-width: 900px;
+      margin: auto;
+    }
+
+    h1 {
+      margin-bottom: 6px;
+      font-size: 28px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    .add-box {
+      display: grid;
+      grid-template-columns: 2fr 1fr auto;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    input, button {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #020617;
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    input::placeholder { color: var(--muted); }
+
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      color: #020617;
+      font-weight: 600;
+      border: none;
+    }
+
+    button.secondary {
+      background: #020617;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button.danger {
+      background: var(--danger);
+      color: white;
+    }
+
+    .timers {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .timer {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .timer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .timer-name {
+      font-weight: 600;
+      font-size: 16px;
+    }
+
+    .time {
+      font-size: 32px;
+      font-weight: 700;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .last {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Multi Countdown Timer</h1>
+  <div class="subtitle">All timers run simultaneously • Saved locally</div>
+
+  <div class="add-box">
+    <input id="nameInput" placeholder="Timer name" />
+    <input id="timeInput" type="number" min="1" placeholder="Minutes" />
+    <button onclick="addTimer()">Add</button>
+  </div>
+
+  <div id="timers" class="timers"></div>
+
+  <script>
+    let timers = JSON.parse(localStorage.getItem('countdownTimers') || '[]');
+    let intervals = {};
+
+    function save() {
+      localStorage.setItem('countdownTimers', JSON.stringify(timers));
+    }
+
+    function format(ms) {
+      const total = Math.max(0, Math.floor(ms / 1000));
+      const m = String(Math.floor(total / 60)).padStart(2, '0');
+      const s = String(total % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function render() {
+      const box = document.getElementById('timers');
+      box.innerHTML = '';
+
+      timers.forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'timer';
+        div.innerHTML = `
+          <div class="timer-header">
+            <div class="timer-name">${t.name}</div>
+            <button class="danger" onclick="removeTimer('${t.id}')">✕</button>
+          </div>
+          <div class="time">${format(t.remaining)}</div>
+          <div class="controls">
+            <button onclick="startTimer('${t.id}')">Start</button>
+            <button class="secondary" onclick="stopTimer('${t.id}')">Stop</button>
+            <button class="secondary" onclick="resetTimer('${t.id}')">Reset</button>
+          </div>
+          ${t.lastCompleted ? `<div class="last">Completed on: ${new Date(t.lastCompleted).toLocaleString()}</div>` : ''}
+        `;
+        box.appendChild(div);
+      });
+    }
+
+    function addTimer() {
+      const name = document.getElementById('nameInput').value.trim();
+      const minutes = parseInt(document.getElementById('timeInput').value);
+      if (!name || !minutes || minutes <= 0) return;
+
+      timers.push({
+        id: crypto.randomUUID(),
+        name,
+        duration: minutes * 60000,
+        remaining: minutes * 60000,
+        running: false,
+        lastCompleted: null
+      });
+
+      document.getElementById('nameInput').value = '';
+      document.getElementById('timeInput').value = '';
+      save();
+      render();
+    }
+
+    function startTimer(id) {
+      const t = timers.find(x => x.id === id);
+      if (!t || t.running || t.remaining <= 0) return;
+
+      t.running = true;
+      intervals[id] = setInterval(() => {
+        t.remaining -= 1000;
+        if (t.remaining <= 0) {
+          t.remaining = 0;
+          t.running = false;
+          clearInterval(intervals[id]);
+          delete intervals[id];
+          t.lastCompleted = Date.now();
+        }
+        save();
+        render();
+      }, 1000);
+      save();
+    }
+
+    function stopTimer(id) {
+      const t = timers.find(x => x.id === id);
+      if (!t || !t.running) return;
+      clearInterval(intervals[id]);
+      delete intervals[id];
+      t.running = false;
+      save();
+      render();
+    }
+
+    function resetTimer(id) {
+      const t = timers.find(x => x.id === id);
+      if (!t) return;
+      clearInterval(intervals[id]);
+      delete intervals[id];
+      t.remaining = t.duration;
+      t.running = false;
+      save();
+      render();
+    }
+
+    function removeTimer(id) {
+      clearInterval(intervals[id]);
+      timers = timers.filter(t => t.id !== id);
+      save();
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
